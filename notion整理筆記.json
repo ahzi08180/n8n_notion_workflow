@@ -1,0 +1,163 @@
+{
+  "name": "notion整理筆記",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "my-notes-receiver",
+        "options": {}
+      },
+      "id": "c149bcb7-ed3e-4dbd-9139-2f3b7d9e306d",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -16
+      ],
+      "webhookId": "cdd85e98-c7c0-4e50-8501-72f126063d78"
+    },
+    {
+      "parameters": {
+        "resource": "databasePage",
+        "databaseId": {
+          "__rl": true,
+          "value": "2cb5653c-e11c-8020-ba42-ec40d20dd795",
+          "mode": "list",
+          "cachedResultName": "notion_data",
+          "cachedResultUrl": "https://www.notion.so/2cb5653ce11c8020ba42ec40d20dd795"
+        },
+        "title": "=",
+        "propertiesUi": {
+          "propertyValues": [
+            {
+              "key": "標題|title",
+              "title": "={{ $json.title }}"
+            },
+            {
+              "key": "Summary|rich_text",
+              "textContent": "={{ $json.summary }}"
+            },
+            {
+              "key": "Tags|rich_text",
+              "textContent": "={{ $json.tags }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a4ea8ac9-a146-4b2b-9837-7e1fe10513fa",
+      "name": "存入 Notion",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 2,
+      "position": [
+        352,
+        -16
+      ],
+      "credentials": {
+        "notionApi": {
+          "id": "UzcMerPg3PtxCFLv",
+          "name": "Notion account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-flash-lite-latest",
+          "mode": "list",
+          "cachedResultName": "models/gemini-flash-lite-latest"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=# Role\n你是一個專業的筆記整理助手。你的任務是接收一段混亂的語音轉文字或草率的筆記，並將其提取為結構化的 JSON 格式。\n\n# Task\n請分析以下內容，並提取出：\n1. Title: 一個簡短、具代表性的標題（15字以內）。\n2. Summary: 重點摘要（50字以內）。\n3. Tags: 3-5個相關關鍵字，以逗號分隔。\n\n# Constraints\n- 必須「只」輸出 JSON 格式，不要包含任何開場白、結尾說明。\n- 不要使用 Markdown 的程式碼塊標籤（如 ```json ）。\n- 如果內容包含待辦事項，請在摘要中標註。\n\n# Input Data\n{{ $json.body.content }}\n\n# Output Format (JSON)\n{\n  \"title\": \"標題內容\",\n  \"summary\": \"摘要內容\",\n  \"tags\": \"標籤1, 標籤2, 標籤3\"\n}",
+              "role": "=user"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1,
+      "position": [
+        64,
+        -192
+      ],
+      "id": "47fa8a50-9aa6-4322-8bf5-4d82921069ed",
+      "name": "Message a model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "bwk7k95RFEeiQdpO",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// 取得 Gemini 回傳的原始文字\nconst rawText = items[0].json.content.parts[0].text;\n\ntry {\n  // 1. 使用正規表達式只抓取 { ... } 之間的部分，排除掉 AI 的廢話\n  const jsonMatch = rawText.match(/\\{[\\s\\S]*\\}/);\n  \n  if (!jsonMatch) {\n    throw new Error(\"AI 回傳的內容中找不到有效的 JSON 格式\");\n  }\n\n  // 2. 取得乾淨的 JSON 字串並解析\n  const data = JSON.parse(jsonMatch[0]);\n\n  // 3. 回傳給下一個節點\n  return [{\n    json: {\n      title: data.title || \"無標題\",\n      summary: data.summary || \"無摘要\",\n      tags: data.tags || \"無標籤\"\n    }\n  }];\n\n} catch (error) {\n  // 如果解析失敗，至少回傳原始文字讓流程不中斷，方便除錯\n  return [{\n    json: {\n      title: \"解析失敗\",\n      summary: rawText,\n      tags: \"Error\"\n    }\n  }];\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        128,
+        -16
+      ],
+      "id": "1be66eab-f9d6-4537-bb4d-376ee6513b8f",
+      "name": "Code in JavaScript"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "存入 Notion": {
+      "main": [
+        []
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "存入 Notion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "33d05fcf-2047-4613-90da-ba4054fce0e6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6710d37ff3833614afeb03d6160995d0d7b0262905f0a5b8745186ed7adf6d87"
+  },
+  "id": "U8wFGKdSIm923Hj7",
+  "tags": []
+}
